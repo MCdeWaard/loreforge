@@ -3,6 +3,9 @@
 // The browser cannot call the Loreforge MCP tools at runtime, so this server
 // reproduces them: it holds the campaign voice and asks Claude to forge content
 // from a seed, returning structured JSON the frontend renders directly.
+//
+// Designed local-first: with no guard env vars set, it runs open for local dev.
+// Set the guard vars before exposing it publicly (see README → Securing a deploy).
 
 import 'dotenv/config'
 import express from 'express'
@@ -11,19 +14,61 @@ import Anthropic from '@anthropic-ai/sdk'
 import { VOICE, KINDS } from './forge-prompts.js'
 
 const PORT = process.env.PORT || 8787
-// Per the Claude API guidance, default to the most capable model. Override with
-// LOREFORGE_MODEL=claude-sonnet-4-6 (or claude-haiku-4-5) for cheaper/faster runs.
-const MODEL = process.env.LOREFORGE_MODEL || 'claude-opus-4-8'
+// For this workload (short, flavorful TTRPG snippets) Sonnet is the sweet spot:
+// near-identical creative quality to Opus at lower cost/latency. Override with
+// LOREFORGE_MODEL=claude-opus-4-8 for maximum quality, or claude-haiku-4-5 for speed.
+const MODEL = process.env.LOREFORGE_MODEL || 'claude-sonnet-4-6'
+
+// --- Guards (all optional; unset = open, for local dev) -------------------
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean)
+const FORGE_SECRET = process.env.FORGE_SHARED_SECRET
+const RATE_PER_MIN = Number(process.env.FORGE_RATE_LIMIT_PER_MIN || 20)
 
 const app = express()
-app.use(cors())
+app.use(cors(ALLOWED_ORIGINS ? { origin: ALLOWED_ORIGINS } : {}))
 app.use(express.json())
 
+// Fixed-window, in-memory rate limiter (per IP). Fine for a single instance.
+const hits = new Map()
+function rateLimit(req, res, next) {
+  const now = Date.now()
+  const ip = req.ip || 'unknown'
+  const rec = hits.get(ip)
+  if (!rec || now - rec.start >= 60_000) {
+    hits.set(ip, { start: now, count: 1 })
+    return next()
+  }
+  if (rec.count >= RATE_PER_MIN) {
+    const retry = Math.ceil((rec.start + 60_000 - now) / 1000)
+    res.set('Retry-After', String(retry))
+    return res.status(429).json({ error: `Rate limit reached (${RATE_PER_MIN}/min). Try again in ${retry}s.` })
+  }
+  rec.count += 1
+  next()
+}
+// Occasionally evict stale buckets so the Map doesn't grow unbounded.
+setInterval(() => {
+  const cutoff = Date.now() - 60_000
+  for (const [ip, rec] of hits) if (rec.start < cutoff) hits.delete(ip)
+}, 5 * 60_000).unref()
+
+// Shared-secret check — only enforced when FORGE_SHARED_SECRET is set.
+function requireSecret(req, res, next) {
+  if (!FORGE_SECRET) return next()
+  if (req.get('x-forge-secret') === FORGE_SECRET) return next()
+  res.status(401).json({ error: 'Unauthorized: missing or invalid X-Forge-Secret header.' })
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, model: MODEL, hasKey: Boolean(process.env.ANTHROPIC_API_KEY) })
+  res.json({
+    ok: true,
+    model: MODEL,
+    hasKey: Boolean(process.env.ANTHROPIC_API_KEY),
+    guards: { secret: Boolean(FORGE_SECRET), originAllowlist: Boolean(ALLOWED_ORIGINS), ratePerMin: RATE_PER_MIN },
+  })
 })
 
-app.post('/api/forge', async (req, res) => {
+app.post('/api/forge', rateLimit, requireSecret, async (req, res) => {
   if (!process.env.ANTHROPIC_API_KEY) {
     return res.status(503).json({
       error: 'Server is missing ANTHROPIC_API_KEY. Set it in server/.env and restart.',
@@ -56,7 +101,6 @@ app.post('/api/forge', async (req, res) => {
     const record = cfg.normalize(JSON.parse(text))
     res.json(record)
   } catch (err) {
-    // Surface a useful message; map auth/rate errors to sensible status codes.
     const status = err?.status && Number.isInteger(err.status) ? err.status : 500
     console.error('[forge] error:', err?.message || err)
     res.status(status >= 400 && status < 600 ? status : 500).json({
@@ -67,5 +111,6 @@ app.post('/api/forge', async (req, res) => {
 
 app.listen(PORT, () => {
   const keyState = process.env.ANTHROPIC_API_KEY ? 'key present' : 'NO API KEY (set ANTHROPIC_API_KEY)'
-  console.log(`Loreforge server on http://localhost:${PORT}  [model: ${MODEL}, ${keyState}]`)
+  const guard = FORGE_SECRET || ALLOWED_ORIGINS ? 'guards on' : 'OPEN (local dev — set guards before exposing)'
+  console.log(`Loreforge server on http://localhost:${PORT}  [model: ${MODEL}, ${keyState}, ${guard}]`)
 })

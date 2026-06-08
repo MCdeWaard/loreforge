@@ -12,13 +12,16 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
 // generation via the Claude-powered backend. When unset, the app uses the
 // baked-in library above.
 const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
+const FORGE_SECRET = import.meta.env.VITE_FORGE_SECRET
 export const hasBackend = Boolean(API_URL)
 
 export async function forgeLive(kind, { seed, docType } = {}) {
   if (!API_URL) throw new Error('No backend configured (VITE_API_URL is unset).')
+  const headers = { 'Content-Type': 'application/json' }
+  if (FORGE_SECRET) headers['X-Forge-Secret'] = FORGE_SECRET
   const res = await fetch(`${API_URL}/api/forge`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ kind, seed, docType }),
   })
   if (!res.ok) {

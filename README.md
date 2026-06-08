@@ -54,9 +54,25 @@ npm run dev
 ```
 
 With `VITE_API_URL` set, a **Live (AI)** toggle and a seed box appear. Defaults to
-`claude-opus-4-8`; set `LOREFORGE_MODEL=claude-sonnet-4-6` (or `claude-haiku-4-5`)
-in `server/.env` for a cheaper/faster forge. The deployed Pages site stays on the
-baked-in library unless you host the backend and rebuild with `VITE_API_URL` set.
+`claude-sonnet-4-6` — the sweet spot for this workload; set
+`LOREFORGE_MODEL=claude-opus-4-8` for max quality or `claude-haiku-4-5` for speed.
+The deployed Pages site stays on the baked-in library unless you host the backend
+and rebuild with `VITE_API_URL` set.
+
+### Securing a hosted deployment
+
+The server is **local-first**: with no guard env vars set it runs open, which is
+fine on your own machine. But `/api/forge` spends your API budget on every call,
+so **before putting it on a public URL**, set the guards in `server/.env`:
+
+- `FORGE_SHARED_SECRET` — require a matching `X-Forge-Secret` header (set the same
+  value as `VITE_FORGE_SECRET` when you build the frontend).
+- `ALLOWED_ORIGINS` — CORS allowlist, e.g. `https://mcdewaard.github.io`.
+- `FORGE_RATE_LIMIT_PER_MIN` — per-IP cap (default 20).
+
+`GET /api/health` reports which guards are active. For a personal DM tool, the
+simplest safe option is to **not host it at all** — run the backend locally when
+you play.
 
 ## Getting started
 
