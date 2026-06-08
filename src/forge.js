@@ -6,6 +6,28 @@ import { NPCS, LOCATIONS, RUMOR_SETS, HANDOUTS } from './data/lore'
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
 
+// --- Live generation (optional backend) ----------------------------------
+
+// Set VITE_API_URL (e.g. http://localhost:8787) to enable seed-driven, live
+// generation via the Claude-powered backend. When unset, the app uses the
+// baked-in library above.
+const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
+export const hasBackend = Boolean(API_URL)
+
+export async function forgeLive(kind, { seed, docType } = {}) {
+  if (!API_URL) throw new Error('No backend configured (VITE_API_URL is unset).')
+  const res = await fetch(`${API_URL}/api/forge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, seed, docType }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || `Forge failed (${res.status})`)
+  }
+  return res.json()
+}
+
 export function forgeNpc() {
   const npc = pick(NPCS)
   return { kind: 'npc', icon: '🧙', title: npc.name, data: npc }

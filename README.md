@@ -19,11 +19,44 @@ Built with [Vite](https://vite.dev/) + [React](https://react.dev/).
 
 ## How the content works
 
-The generators in `src/forge.js` draw from a curated library in
-`src/data/lore.js`. That library was authored with the **Loreforge tools** in the
-campaign's voice. The Loreforge tools run in an agent runtime, not in the browser,
-so the content is **baked in** at build time rather than fetched live. To grow or
-re-theme the world, regenerate `lore.js` offline and rebuild.
+There are two paths:
+
+1. **Baked-in library (always available).** The generators in `src/forge.js` draw
+   from a curated library in `src/data/lore.js`, authored in the campaign's voice.
+   This needs no server and is what the deployed site uses by default.
+2. **Live AI generation (optional backend).** Run the `server/` and point the app
+   at it, and the **Forge** button takes a *seed* you type and generates fresh,
+   in-voice content via the Claude API — NPCs, locations, rumor tables, and
+   handouts, all shaped to the Hollow Crown house style.
+
+The static site (GitHub Pages) only does path 1, because a browser can't hold an
+API key or call the Claude API safely. Path 2 needs the backend, which you host
+yourself.
+
+## Live generation (backend)
+
+The backend is a small Express server in `server/` that reproduces the Loreforge
+tools: it holds the campaign voice and asks Claude for structured JSON.
+
+```bash
+cd server
+npm install
+cp .env.example .env          # then add your ANTHROPIC_API_KEY
+npm run dev                    # starts on http://localhost:8787
+```
+
+Then point the frontend at it:
+
+```bash
+# in the project root
+cp .env.example .env.local     # sets VITE_API_URL=http://localhost:8787
+npm run dev
+```
+
+With `VITE_API_URL` set, a **Live (AI)** toggle and a seed box appear. Defaults to
+`claude-opus-4-8`; set `LOREFORGE_MODEL=claude-sonnet-4-6` (or `claude-haiku-4-5`)
+in `server/.env` for a cheaper/faster forge. The deployed Pages site stays on the
+baked-in library unless you host the backend and rebuild with `VITE_API_URL` set.
 
 ## Getting started
 
@@ -47,11 +80,14 @@ and publishes it to **GitHub Pages**. Live at:
 
 ```
 src/
-  App.jsx               Tabs, forge button, save/export wiring
-  forge.js              Generators + Markdown export helpers
-  data/lore.js          The Hollow Crown content library
+  App.jsx               Tabs, seed box, live toggle, save/export wiring
+  forge.js              Local generators + live backend client + Markdown export
+  data/lore.js          The Hollow Crown content library (offline fallback)
   components/RecordCard Renders each kind of record
   App.css / index.css   Styles (dark fantasy theme + print rules)
+server/
+  index.js              Express bridge to the Claude API
+  forge-prompts.js      Campaign voice + per-kind schemas and prompts
 .github/workflows/
   deploy.yml            Build + deploy to GitHub Pages
 ```
@@ -62,9 +98,10 @@ src/
 - [x] Save / pin generated entries
 - [x] Export to Markdown / PDF
 - [x] CI build + Pages deploy
-- [ ] Seed-driven generation (type a prompt, not just random draws)
+- [x] Seed-driven generation (type a seed, generate live)
+- [x] Backend bridge to the Claude API
 - [ ] Multiple campaign profiles
-- [ ] A small backend so the live Loreforge tools can be called on demand
+- [ ] Deploy the backend (it currently runs locally)
 
 ## License
 

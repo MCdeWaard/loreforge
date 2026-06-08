@@ -1,0 +1,18 @@
+{
+  "name": "loreforge-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Loreforge backend — bridges the browser to the Claude API for live, seed-driven generation.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.69.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.0.0",
+    "express": "^5.0.0"
+  }
+}
