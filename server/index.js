@@ -11,7 +11,7 @@ import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import Anthropic from '@anthropic-ai/sdk'
-import { VOICE, KINDS } from './forge-prompts.js'
+import { PROFILES, DEFAULT_PROFILE, KINDS } from './forge-prompts.js'
 
 const PORT = process.env.PORT || 8787
 // For this workload (short, flavorful TTRPG snippets) Sonnet is the sweet spot:
@@ -23,6 +23,27 @@ const MODEL = process.env.LOREFORGE_MODEL || 'claude-sonnet-4-6'
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean)
 const FORGE_SECRET = process.env.FORGE_SHARED_SECRET
 const RATE_PER_MIN = Number(process.env.FORGE_RATE_LIMIT_PER_MIN || 20)
+
+// --- Cache: re-forging the same explicit seed is free (no re-bill) --------
+// Keyed on profile|kind|seed|docType. Only used for non-empty seeds — an empty
+// seed means "surprise me", so it stays random and always bills.
+const CACHE_TTL_MS = Number(process.env.FORGE_CACHE_TTL_MIN || 1440) * 60_000
+const CACHE_MAX = 500
+const cache = new Map()
+
+function cacheGet(key) {
+  const rec = cache.get(key)
+  if (!rec) return null
+  if (Date.now() - rec.ts >= CACHE_TTL_MS) {
+    cache.delete(key)
+    return null
+  }
+  return rec.record
+}
+function cacheSet(key, record) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value) // evict oldest
+  cache.set(key, { ts: Date.now(), record })
+}
 
 const app = express()
 app.use(cors(ALLOWED_ORIGINS ? { origin: ALLOWED_ORIGINS } : {}))
@@ -46,7 +67,6 @@ function rateLimit(req, res, next) {
   rec.count += 1
   next()
 }
-// Occasionally evict stale buckets so the Map doesn't grow unbounded.
 setInterval(() => {
   const cutoff = Date.now() - 60_000
   for (const [ip, rec] of hits) if (rec.start < cutoff) hits.delete(ip)
@@ -64,7 +84,16 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     model: MODEL,
     hasKey: Boolean(process.env.ANTHROPIC_API_KEY),
+    cacheTtlMin: CACHE_TTL_MS / 60_000,
     guards: { secret: Boolean(FORGE_SECRET), originAllowlist: Boolean(ALLOWED_ORIGINS), ratePerMin: RATE_PER_MIN },
+  })
+})
+
+// List selectable campaign profiles so the frontend can populate a picker.
+app.get('/api/profiles', (_req, res) => {
+  res.json({
+    default: DEFAULT_PROFILE,
+    profiles: Object.entries(PROFILES).map(([id, p]) => ({ id, name: p.name, blurb: p.blurb })),
   })
 })
 
@@ -75,10 +104,19 @@ app.post('/api/forge', rateLimit, requireSecret, async (req, res) => {
     })
   }
 
-  const { kind, seed, docType } = req.body || {}
+  const { kind, seed, docType, profile } = req.body || {}
   const cfg = KINDS[kind]
   if (!cfg) {
     return res.status(400).json({ error: `Unknown kind "${kind}". Use one of: ${Object.keys(KINDS).join(', ')}.` })
+  }
+  const profileId = PROFILES[profile] ? profile : DEFAULT_PROFILE
+  const trimmedSeed = (seed || '').trim()
+  const cacheable = CACHE_TTL_MS > 0 && trimmedSeed.length > 0
+  const cacheKey = `${profileId}|${kind}|${trimmedSeed}|${docType || ''}`
+
+  if (cacheable) {
+    const cached = cacheGet(cacheKey)
+    if (cached) return res.json({ ...cached, cached: true })
   }
 
   try {
@@ -86,20 +124,21 @@ app.post('/api/forge', rateLimit, requireSecret, async (req, res) => {
     const response = await client.messages.create({
       model: MODEL,
       max_tokens: 8000,
-      system: VOICE,
+      system: PROFILES[profileId].voice,
       thinking: { type: 'adaptive' },
       output_config: {
         effort: 'low',
         format: { type: 'json_schema', schema: cfg.schema },
       },
-      messages: [{ role: 'user', content: cfg.prompt({ seed, docType }) }],
+      messages: [{ role: 'user', content: cfg.prompt({ seed: trimmedSeed, docType }) }],
     })
 
     const text = response.content.find((b) => b.type === 'text')?.text
     if (!text) throw new Error('No text block in model response')
 
-    const record = cfg.normalize(JSON.parse(text))
-    res.json(record)
+    const record = { ...cfg.normalize(JSON.parse(text)), profile: profileId }
+    if (cacheable) cacheSet(cacheKey, record)
+    res.json({ ...record, cached: false })
   } catch (err) {
     const status = err?.status && Number.isInteger(err.status) ? err.status : 500
     console.error('[forge] error:', err?.message || err)

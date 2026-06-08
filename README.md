@@ -59,6 +59,18 @@ With `VITE_API_URL` set, a **Live (AI)** toggle and a seed box appear. Defaults 
 The deployed Pages site stays on the baked-in library unless you host the backend
 and rebuild with `VITE_API_URL` set.
 
+**Campaign profiles.** The backend ships with several selectable voices — *The
+Hollow Crown* (dark political fantasy), *The Saltfen Reach* (maritime low fantasy),
+and *The Ashen Marches* (grimdark war) — exposed at `GET /api/profiles` and picked
+from a dropdown when live. Add your own in `server/forge-prompts.js`. (The offline
+library is Hollow Crown only.)
+
+**Seed caching — no re-bill on re-rolls.** Re-forging the same `(profile, kind,
+seed, docType)` returns a cached result instead of calling the API again, so
+re-rolling an explicit seed is free. An **empty seed stays random** and always
+generates fresh. Re-forged-from-cache results show a small note. Tune with
+`FORGE_CACHE_TTL_MIN` (default 24h; `0` disables).
+
 ### Securing a hosted deployment
 
 The server is **local-first**: with no guard env vars set it runs open, which is

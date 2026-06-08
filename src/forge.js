@@ -15,14 +15,21 @@ const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
 const FORGE_SECRET = import.meta.env.VITE_FORGE_SECRET
 export const hasBackend = Boolean(API_URL)
 
-export async function forgeLive(kind, { seed, docType } = {}) {
+export async function listProfiles() {
+  if (!API_URL) return { default: null, profiles: [] }
+  const res = await fetch(`${API_URL}/api/profiles`)
+  if (!res.ok) throw new Error(`Could not load profiles (${res.status})`)
+  return res.json()
+}
+
+export async function forgeLive(kind, { seed, docType, profile } = {}) {
   if (!API_URL) throw new Error('No backend configured (VITE_API_URL is unset).')
   const headers = { 'Content-Type': 'application/json' }
   if (FORGE_SECRET) headers['X-Forge-Secret'] = FORGE_SECRET
   const res = await fetch(`${API_URL}/api/forge`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ kind, seed, docType }),
+    body: JSON.stringify({ kind, seed, docType, profile }),
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))

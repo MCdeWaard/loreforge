@@ -109,6 +109,40 @@
   cursor: progress;
 }
 
+/* Profile picker */
+.profile-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  text-align: left;
+  margin: 0 auto 1rem;
+  max-width: 300px;
+}
+.profile-field select {
+  background: #1a1428;
+  border: 1px solid #3a2f55;
+  border-radius: 8px;
+  color: #f3e3a3;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.95rem;
+}
+.profile-field select:focus {
+  outline: none;
+  border-color: #7e57c2;
+}
+
+/* Cached note */
+.cached-note {
+  margin: 1rem auto 0;
+  max-width: 460px;
+  color: #b7e3c0;
+  background: rgba(44, 74, 53, 0.25);
+  border: 1px solid #2c4a35;
+  border-radius: 8px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.82rem;
+}
+
 /* Seed controls */
 .controls {
   display: flex;

@@ -7,6 +7,7 @@ import {
   forgeRumor,
   forgeHandout,
   forgeLive,
+  listProfiles,
   hasBackend,
   recordToMarkdown,
   collectionToMarkdown,
@@ -51,10 +52,22 @@ function App() {
   const [live, setLive] = useState(hasBackend)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [profiles, setProfiles] = useState([])
+  const [profile, setProfile] = useState('')
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
   }, [saved])
+
+  useEffect(() => {
+    if (!hasBackend) return
+    listProfiles()
+      .then(({ profiles, default: def }) => {
+        setProfiles(profiles)
+        setProfile((p) => p || def || profiles[0]?.id || '')
+      })
+      .catch(() => {})
+  }, [])
 
   const gen = GENERATORS.find((g) => g.id === active)
 
@@ -66,6 +79,7 @@ function App() {
         const rec = await forgeLive(active, {
           seed: seed.trim() || undefined,
           docType: active === 'handout' && docType !== '(any)' ? docType : undefined,
+          profile: profile || undefined,
         })
         setResult({ ...rec, id: crypto.randomUUID() })
       } catch (e) {
@@ -125,6 +139,17 @@ function App() {
           <section className="forge">
             <p className="blurb">{gen.blurb}</p>
 
+            {live && hasBackend && profiles.length > 1 && (
+              <label className="profile-field">
+                <span className="seed-label">Campaign</span>
+                <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id} title={p.blurb}>{p.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             <div className="controls">
               <label className="seed-field">
                 <span className="seed-label">{gen.seedLabel}</span>
@@ -161,6 +186,10 @@ function App() {
             </div>
 
             {error && <p className="error">{error}</p>}
+
+            {result?.cached && (
+              <p className="cached-note">⚡ Served from cache — no API call. Change the seed for something new.</p>
+            )}
 
             {result && (
               <RecordCard
