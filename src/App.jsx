@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import RecordCard from './components/RecordCard'
+import Compendium from './components/Compendium'
 import {
   forgeNpc,
   forgeLocation,
@@ -46,7 +47,7 @@ function App() {
   const [active, setActive] = useState('npc')
   const [result, setResult] = useState(null)
   const [saved, setSaved] = useState(loadSaved)
-  const [showSaved, setShowSaved] = useState(false)
+  const [view, setView] = useState('forge')
   const [seed, setSeed] = useState('')
   const [docType, setDocType] = useState('(any)')
   const [live, setLive] = useState(hasBackend)
@@ -119,13 +120,17 @@ function App() {
         <h1>
           <span className="anvil">⚒️</span> Loreforge
         </h1>
-        <p className="tagline">The Hollow Crown — forge the bones of Aldros, one spark at a time.</p>
-        <button className="link-btn" onClick={() => setShowSaved((v) => !v)}>
-          {showSaved ? '← Back to the forge' : `Saved (${saved.length})`}
-        </button>
+        <p className="tagline">The Hollow Crown — forge the bones of Varenthis, one spark at a time.</p>
+        <nav className="viewnav">
+          <button className={`viewnav-btn ${view === 'forge' ? 'active' : ''}`} onClick={() => setView('forge')}>⚒️ Forge</button>
+          <button className={`viewnav-btn ${view === 'compendium' ? 'active' : ''}`} onClick={() => setView('compendium')}>📖 Compendium</button>
+          <button className={`viewnav-btn ${view === 'saved' ? 'active' : ''}`} onClick={() => setView('saved')}>☆ Saved ({saved.length})</button>
+        </nav>
       </header>
 
-      {!showSaved ? (
+      {view === 'compendium' && <Compendium />}
+
+      {view === 'forge' && (
         <>
           <nav className="tabs">
             {GENERATORS.map((g) => (
@@ -205,7 +210,9 @@ function App() {
             )}
           </section>
         </>
-      ) : (
+      )}
+
+      {view === 'saved' && (
         <section className="saved">
           {saved.length === 0 ? (
             <p className="empty">Nothing saved yet. Forge something and hit ☆ Save.</p>
